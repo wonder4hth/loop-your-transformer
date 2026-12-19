@@ -5,7 +5,7 @@ A self-contained learning resource on **"How to Loop Your Transformer: Loop Scal
 | | |
 |---|---|
 | 🎬 **Video (15 min)** | `VIDEO LINK HERE` |
-| 🕹️ **Interactive lab** | [Loop datapath lab](https://wonder4hth.github.io/loop-your-transformer/) (source: [`docs/index.html`](docs/index.html)) |
+| 🕹️ **Interactive lab** | [GitHub Pages version](https://wonder4hth.github.io/loop-your-transformer/) · [Claude Artifact version](https://claude.ai/artifact/6ybZnYSGrGNSDrnNFX56mA) (source: [`docs/index.html`](docs/index.html)) |
 | 📑 **Slides** | [`slides/Loop_complete.pdf`](slides/Loop_complete.pdf) · [`.pptx` with speaker notes](slides/Loop_complete.pptx) |
 | 💻 **Runnable code** | [`code/looped_transformer.py`](code/looped_transformer.py) (NumPy only) |
 
@@ -141,6 +141,8 @@ Only **B** meets both budgets. Parallel execution shortens the critical path but
 You can try every design in the [interactive lab](docs/index.html).
 
 ## 5. Interactive component: Loop datapath lab
+
+**Play it:** [GitHub Pages](https://wonder4hth.github.io/loop-your-transformer/) or the [Claude Artifact version](https://claude.ai/artifact/6ybZnYSGrGNSDrnNFX56mA) (same page; works in any browser, including on a phone).
 
 [`docs/index.html`](docs/index.html) is a single self-contained web page (no build step). It treats a looped Transformer as a digital datapath. You change the block count, loop placement, loop count, dependency type (ordinary vs. parallel) and number of hardware lanes. The page updates live:
 
