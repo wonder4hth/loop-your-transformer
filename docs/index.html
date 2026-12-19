@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop datapath lab</title>
+<meta name="claude:search" content="An interactive simulator that treats a looped Transformer as a digital datapath. Change the number of blocks, where and how many times to loop, and whether loops run in parallel, then watch weight sets, block executions, latency and lane utilization update on a live cycle-by-cycle timing chart. Includes an RMSNorm mixing toy and a guided design challenge. White and gold, like a lab handout.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Economica:wght@700&family=Open+Sans:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#16120e);--ink:light-dark(#1a1a1a,#f2ebe1);--mute:light-dark(#5f5a53,#b9ae9f);
+--gold:light-dark(#cca677,#c9a274);--goldd:light-dark(#8a6d3b,#e0bf8e);--brown:light-dark(#5d4037,#e7d3b6);
+--tint:light-dark(#f6efe5,#231c15);--line:light-dark(#e2d3bd,#3d3226);--card:light-dark(#ffffff,#1d1813);
+--ok:light-dark(#2f7a52,#7fd3a3);--bad:light-dark(#b0413e,#ff8f8a);
+--t0:light-dark(#e6d3b6,#6b5640);--t1:light-dark(#cca677,#9c7a50);--t2:light-dark(#a07a48,#c7a173);--t3:light-dark(#6f5233,#e6cfa9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Open Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Economica,"Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(36px,5vw,52px)}h2{font-size:clamp(28px,3.4vw,38px)}
+h3{font-size:17px;margin:0 0 4px}
+p{margin:0 0 10px}
+code,.mono{font-family:"Courier New",Courier,monospace}
+.band{padding-block:clamp(24px,4vw,48px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--gold);color:#1a1a1a}
+.hero p{max-width:760px;font-size:17px;margin-top:10px}
+.hero .lens{font-weight:700;color:#3b2a1d}
+.lab{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){.lab{grid-template-columns:minmax(0,1fr)}.lab aside{order:2}}
+.panel{background:var(--tint);padding:18px;border-radius:10px}
+.field{margin-bottom:14px}
+.field label{display:flex;justify-content:space-between;font-weight:600;font-size:15px}
+.field output{font-family:"Courier New",monospace;font-weight:700;color:var(--goldd)}
+input[type=range]{width:100%;height:44px;accent-color:var(--goldd)}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.seg button,.presets button,.btn{font:inherit;font-size:15px;min-height:44px;padding:8px 12px;border-radius:8px;border:1.5px solid var(--gold);background:var(--card);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--goldd);border-color:var(--goldd);color:var(--bg);font-weight:700}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--brown);outline-offset:2px}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.presets button{font-size:14px;min-height:40px;padding:6px 10px}
+.hint{font-size:13px;color:var(--mute)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{background:var(--tint);border-radius:10px;padding:10px 12px}
+.stat b{display:block;font-family:Economica,sans-serif;font-size:40px;line-height:1;color:var(--goldd)}
+.stat span{font-size:14px;font-weight:600}
+.stat small{display:block;font-size:13px;color:var(--mute)}
+.badge{display:inline-block;font-size:13px;font-weight:700;padding:1px 8px;border-radius:99px;margin-top:4px}
+.pass{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.fail{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.now{border-left:0;background:var(--card);border:1.5px solid var(--gold);border-radius:10px;padding:12px 14px;font-size:16px}
+.now strong{color:var(--goldd)}
+svg text{font-family:"Open Sans",sans-serif}
+#dp{width:100%;display:block}
+.gwrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card)}
+.grow{display:flex;align-items:center;gap:6px;margin:3px 0}
+.grow .ln{flex:none;width:54px;font-size:13px;color:var(--mute)}
+.cells{display:flex;gap:2px}
+.cell{flex:none;height:30px;border-radius:4px;font-size:11px;line-height:30px;text-align:center;color:#1a1a1a;overflow:hidden;white-space:nowrap}
+.cell.idle{background:repeating-linear-gradient(45deg,transparent 0 4px,var(--line) 4px 6px)}
+.axis{display:flex;gap:2px;margin-left:60px;font-size:11px;color:var(--mute)}
+.axis span{flex:none;text-align:center}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;margin-top:8px;color:var(--mute)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+.dcd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+@media(max-width:860px){.dcd{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.dcd{grid-template-columns:minmax(0,1fr)}}
+.map{background:var(--tint);border-radius:10px;padding:14px;border:2px solid transparent;transition:border-color .2s}
+.map.on{border-color:var(--goldd);background:var(--card)}
+.map .k{font-size:13px;color:var(--goldd);font-weight:700}
+.map p{font-size:15px;margin:4px 0 0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.bar{display:flex;height:40px;border-radius:8px;overflow:hidden;margin:6px 0 4px}
+.bar div{display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#1a1a1a;white-space:nowrap;overflow:hidden;transition:width .25s}
+.vec{font-family:"Courier New",monospace;font-size:15px;background:var(--tint);border-radius:8px;padding:10px 12px;margin:8px 0;overflow-x:auto}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600}
+.check input{width:22px;height:22px;accent-color:var(--goldd)}
+details{background:var(--tint);border-radius:10px;padding:4px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.alt{background:var(--tint)}
+.alt .panel,.alt details{background:var(--card)}
+footer{font-size:13px;color:var(--mute)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band hero">
+<div class="wrap">
+<h1>Loop datapath lab</h1>
+<p>A looped Transformer reuses one set of weights many times, the way a multi-cycle CPU reuses one ALU. Change where and how often the model loops, then watch storage, computation and latency pull in different directions. <span class="lens">Based on “How to Loop Your Transformer” (2026).</span></p>
+</div>
+</header>
+
+<main>
+<section class="band">
+<div class="wrap lab">
+<aside class="panel" aria-label="Design controls">
+<div class="field"><label for="D">Physical blocks D <output id="Do"></output></label><input type="range" id="D" min="1" max="6" step="1"></div>
+<div class="field"><span style="font-weight:600;font-size:15px">Where to loop</span>
+<div class="seg" id="place"><button type="button" data-v="full">Full stack</button><button type="button" data-v="middle">Middle stack</button></div></div>
+<div class="field" id="Mf"><label for="M">Repeated middle blocks M <output id="Mo"></output></label><input type="range" id="M" min="1" max="4" step="1"></div>
+<div class="field"><label for="L">Loop count L <output id="Lo"></output></label><input type="range" id="L" min="1" max="8" step="1"></div>
+<div class="field"><span style="font-weight:600;font-size:15px">Loop dependency</span>
+<div class="seg" id="mode"><button type="button" data-v="seq">Ordinary (RAW chain)</button><button type="button" data-v="par">Parallel (previous token)</button></div></div>
+<div class="field"><label for="P">Hardware lanes <output id="Po"></output></label><input type="range" id="P" min="1" max="8" step="1"></div>
+<div class="field"><label for="N">Tokens to decode <output id="No"></output></label><input type="range" id="N" min="1" max="4" step="1"></div>
+<h3 style="margin-top:6px">Budgets</h3>
+<div class="field"><label for="BP">Weight-set budget <output id="BPo"></output></label><input type="range" id="BP" min="1" max="6" step="1"></div>
+<div class="field"><label for="BC">Executions per token budget <output id="BCo"></output></label><input type="range" id="BC" min="1" max="48" step="1"></div>
+<p class="hint">One block execution = one cycle on one lane. All lanes read the same stored weights.</p>
+</aside>
+
+<div>
+<div class="presets" id="presets" aria-label="Presets"></div>
+<h2 id="headline">Datapath</h2>
+<svg id="dp" role="img" aria-label="Datapath diagram of the current design"></svg>
+<div class="stats" id="stats"></div>
+<div class="now" id="now"></div>
+<h3 style="margin-top:20px">Cycle-by-cycle schedule</h3>
+<div class="gwrap"><div id="gantt"></div></div>
+<div class="legend" id="legend"></div>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>Every design choice has a hardware twin</h2>
+<p class="hint">The card that matches your current design is outlined.</p>
+<div class="dcd" id="dcd"></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap two">
+<div>
+<h2>Parallel looping needs level matching</h2>
+<p>In parallel looping, each loop adds the current-token embedding to a hidden state from the previous token. Hidden states grow large, so a plain adder lets one input drown the other, like adding signals at different voltage levels. Drag the slider and see what separate RMSNorm does.</p>
+<div class="field"><label for="S">Previous-state scale <output id="So"></output></label><input type="range" id="S" min="1" max="50" step="1"></div>
+<div class="field"><label for="G">Mix weight on current embedding <output id="Go"></output></label><input type="range" id="G" min="0" max="100" step="5"></div>
+<label class="check"><input type="checkbox" id="K"> Keep the current-token embedding</label>
+</div>
+<div>
+<div class="vec" id="vec"></div>
+<h3>Relative input magnitudes, before normalization</h3>
+<div class="bar" id="b1"></div>
+<h3>After separate RMSNorm and mixing</h3>
+<div class="bar" id="b2"></div>
+<p class="hint" id="mixnote"></p>
+<p class="hint">Calculated from relative L2 norms in this illustrative example. Magnitude is not the same as information content. The paper mixes with a learned rank-8 gate rather than a fixed weight.</p>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>Design challenge: a real-time game assistant</h2>
+<p>You can store <b>3 equal-sized blocks</b> and afford <b>5 block executions per token</b>, and you want latency as low as possible. Load each design, read the badges, then open the answers.</p>
+<div class="presets" id="chal"></div>
+<details><summary>1. Which design satisfies both budgets?</summary><p>Only Design B, Middle-Stack Looping: 3 weight sets and (3 − 1) + 1 × 3 = 5 executions per token. A and C both need 9.</p></details>
+<details><summary>2. Can parallel execution fix the compute budget?</summary><p>No. Switch Design C between ordinary and parallel: latency drops, but executions per token stay at 9. Parallelism moves work in time; it does not remove it.</p></details>
+<details><summary>3. What would you change to lower latency?</summary><p>Try Middle stack + Parallel with 3 lanes. Executions stay at 5 while latency per token falls from 5 to 3 cycles. Whether quality survives is an open question the paper does not test.</p></details>
+</div>
+</section>
+</main>
+
+<footer class="band"><div class="wrap">Teaching model: every block execution takes one cycle; attention, KV-cache traffic and memory bandwidth are ignored. Formulas follow the slides: Full stack D_eff = D × L, Middle stack D_eff = (D − M) + M × L.</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const st = {D:3, place:'full', M:1, L:3, mode:'seq', P:3, N:2, BP:3, BC:5, S:10, G:50, K:true};
+const PRESETS = [
+  ['Standard', {D:3, place:'full', L:1, mode:'seq', P:1}],
+  ['Full stack ×3', {D:3, place:'full', L:3, mode:'seq', P:3}],
+  ['Middle stack ×3', {D:3, place:'middle', M:1, L:3, mode:'seq', P:3}],
+  ['Parallel full stack', {D:3, place:'full', L:3, mode:'par', P:3}],
+  ['Parallel middle stack', {D:3, place:'middle', M:1, L:3, mode:'par', P:3}]
+];
+const CHAL = [
+  ['Design A: Full stack', {D:3, place:'full', L:3, mode:'seq', P:3, BP:3, BC:5}],
+  ['Design B: Middle stack', {D:3, place:'middle', M:1, L:3, mode:'seq', P:3, BP:3, BC:5}],
+  ['Design C: Parallel full stack', {D:3, place:'full', L:3, mode:'par', P:3, BP:3, BC:5}]
+];
+const TOK = ['var(--t0)','var(--t1)','var(--t2)','var(--t3)'];
+
+function load(p){ Object.assign(st, p); sync(); }
+$('presets').innerHTML = PRESETS.map((p,i)=>`<button type="button" data-i="${i}">${p[0]}</button>`).join('');
+$('chal').innerHTML = CHAL.map((p,i)=>`<button type="button" data-i="${i}">${p[0]}</button>`).join('');
+$('presets').addEventListener('click', e=>{ const b=e.target.closest('button'); if(b) load(PRESETS[b.dataset.i][1]); });
+$('chal').addEventListener('click', e=>{ const b=e.target.closest('button'); if(b) load(CHAL[b.dataset.i][1]); });
+for (const id of ['D','M','L','P','N','BP','BC','S','G']) $(id).addEventListener('input', e=>{ st[id]=+e.target.value; sync(); });
+$('K').addEventListener('change', e=>{ st.K=e.target.checked; sync(); });
+for (const id of ['place','mode']) $(id).addEventListener('click', e=>{ const b=e.target.closest('button'); if(b){ st[id]=b.dataset.v; sync(); } });
+
+// ---- model ----
+function design(){
+  const D=st.D, M=Math.min(st.M, Math.max(1,D)), L=st.L;
+  const full = st.place==='full';
+  const pre = full ? 0 : Math.floor((D-M)/2);
+  const post = full ? 0 : D-M-pre;
+  const body = full ? D : M;
+  const deff = pre + body*L + post;
+  return {D, M, L, full, pre, post, body, deff};
+}
+// tasks: {tok, kind, loop, blk, deps[]}
+function schedule(d){
+  const T=[]; let lastOfPrev=-1, prevEnds=[];
+  for(let t=0;t<st.N;t++){
+    const firstDep = lastOfPrev>=0 ? [lastOfPrev, ...prevEnds] : [];
+    let prev = null; const add=(o)=>{T.push(o); return T.length-1;};
+    for(let b=0;b<d.pre;b++){ prev = add({tok:t,loop:-1,blk:b,deps: prev===null?firstDep:[prev]}); }
+    const preEnd = prev; const loopEnds=[];
+    let chainPrev = preEnd;
+    for(let l=0;l<d.L;l++){
+      let p = st.mode==='par' ? preEnd : chainPrev;
+      for(let b=0;b<d.body;b++){
+        const deps = p===null ? firstDep : [p];
+        p = add({tok:t,loop:l,blk:d.pre+b,deps});
+      }
+      loopEnds.push(p); chainPrev = p;
+    }
+    prev = loopEnds[loopEnds.length-1];
+    for(let b=0;b<d.post;b++){ prev = add({tok:t,loop:-2,blk:d.pre+d.body+b,deps: st.mode==='par' && b===0 ? loopEnds.slice() : [prev]}); }
+    lastOfPrev = prev; prevEnds = loopEnds;
+  }
+  // list scheduling, 1 cycle each
+  const fin = new Array(T.length).fill(-1); const lanes=[]; let done=0, c=0;
+  while(done<T.length && c<2000){
+    const row=[];
+    for(let i=0;i<T.length && row.length<st.P;i++){
+      if(fin[i]>=0 || fin[i]===-2) continue;
+      if(T[i].deps.every(j=>fin[j]>=0 && fin[j]<c)) row.push(i);
+    }
+    row.forEach(i=>{fin[i]=c; done++;});
+    lanes.push(row); c++;
+  }
+  return {T, lanes, span:lanes.length};
+}
+
+// ---- datapath svg ----
+function drawDP(d){
+  const svg=$('dp'); const W=Math.max(320, svg.clientWidth||700);
+  const par = st.mode==='par' && d.L>1;
+  const lanesShown = par ? Math.min(d.L,4) : 1;
+  const bw = Math.min(96, (W-130)/(d.D+0.6)), bh=46, gap=Math.min(28,bw*0.35);
+  const H = 70 + lanesShown*(bh+16) + 34;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`); svg.setAttribute('height',H);
+  const shade = b => ['var(--t0)','var(--t1)','var(--t2)','var(--t3)','#b98f5c','#7d5c39'][b%6];
+  let s=''; const y0=40;
+  const totalW = 44 + d.D*bw + (d.D-1)*gap + 56;
+  let x = Math.max(8,(W-totalW)/2);
+  const ax=(x1,y1,x2,y2,c='var(--ink)')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="1.6" marker-end="url(#ah)"/>`;
+  s+=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--ink)"/></marker><marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--goldd)"/></marker></defs>`;
+  s+=`<text x="${x}" y="${y0+bh/2+4}" font-size="13" fill="var(--mute)">e[n]</text>`;
+  x+=36; s+=ax(x,y0+bh/2,x+gap-2,y0+bh/2); x+=gap;
+  const bx=[];
+  for(let b=0;b<d.D;b++){
+    bx.push(x);
+    const inLoop = d.full || (b>=d.pre && b<d.pre+d.body);
+    for(let k=lanesShown-1;k>=0;k--){
+      if(k>0 && !inLoop) continue;
+      const yy=y0+k*(bh+16);
+      s+=`<rect x="${x}" y="${yy}" width="${bw}" height="${bh}" rx="6" fill="${shade(b)}" stroke="${k? 'var(--goldd)':'none'}" stroke-dasharray="${k?'4 3':''}"/>`;
+      s+=`<text x="${x+bw/2}" y="${yy+bh/2+4}" text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a1a">B${b+1}</text>`;
+    }
+    x+=bw;
+    if(b<d.D-1){ s+=ax(x+1,y0+bh/2,x+gap-2,y0+bh/2); x+=gap; }
+  }
+  s+=ax(x+1,y0+bh/2,x+gap-2,y0+bh/2);
+  s+=`<text x="${x+gap+2}" y="${y0+bh/2+4}" font-size="13" fill="var(--mute)">out</text>`;
+  const lx0=bx[d.pre]-6, lx1=bx[d.pre+d.body-1]+bw+6;
+  if(!par && d.L>1){
+    const yb=y0+bh+18;
+    s+=`<path d="M${lx1-12},${y0+bh} V${yb} H${lx0+12} V${y0+bh+3}" fill="none" stroke="var(--goldd)" stroke-width="2" marker-end="url(#ahg)"/>`;
+    s+=`<rect x="${(lx0+lx1)/2-24}" y="${yb-11}" width="48" height="22" rx="11" fill="var(--goldd)"/><text x="${(lx0+lx1)/2}" y="${yb+4}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--bg)">×${d.L}</text>`;
+    s+=`<text x="${lx0}" y="${y0-12}" font-size="12" fill="var(--goldd)">feedback: loop l reads loop l−1 (RAW)</text>`;
+  } else if(par){
+    s+=`<text x="${lx0}" y="${y0-12}" font-size="12" fill="var(--goldd)">${d.L} loop lanes, each fed e[n] + h[n−1, l−1]${d.L>4?' (4 drawn)':''}</text>`;
+  } else {
+    s+=`<text x="${lx0}" y="${y0-12}" font-size="12" fill="var(--mute)">no loop: one pass</text>`;
+  }
+  const ly=y0+lanesShown*(bh+16)+(par?6:30);
+  s+=`<text x="8" y="${Math.min(H-6,ly)}" font-size="12" fill="var(--mute)">Colour = weight set. ${d.D} stored, reused ${d.deff} times per token.</text>`;
+  svg.innerHTML=s;
+}
+
+function sync(){
+  for(const id of ['D','M','L','P','N','BP','BC','S','G']) { $(id).value=st[id]; }
+  $('M').max = Math.max(1, st.D-1 || 1); if(st.M>+$('M').max) st.M=+$('M').max; $('M').value=st.M;
+  $('Do').textContent=st.D; $('Mo').textContent=st.M; $('Lo').textContent=st.L; $('Po').textContent=st.P; $('No').textContent=st.N;
+  $('BPo').textContent=st.BP; $('BCo').textContent=st.BC; $('So').textContent='×'+st.S; $('Go').textContent=st.G+'%';
+  $('K').checked=st.K;
+  for(const id of ['place','mode']) for(const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v===st[id]);
+  $('Mf').style.display = st.place==='middle' ? '' : 'none';
+  if(st.place==='middle' && st.D<2){ st.place='full'; return sync(); }
+  const d=design(), sc=schedule(d);
+  const lat = sc.span/st.N, work=d.deff*st.N, util=work/(st.P*sc.span);
+  const okP = d.D<=st.BP, okC = d.deff<=st.BC;
+  $('headline').textContent = `${d.D} weight sets · ${d.deff} executions · ${fmt(lat)} cycles per token`;
+  const stats=[
+    [d.D,'Weight sets','parameter storage', okP],
+    [d.deff,'Executions per token','compute (D_eff)', okC],
+    [fmt(lat),'Cycles per token','latency', null],
+    [Math.round(util*100)+'%','Lane utilization',`${st.P} lane${st.P>1?'s':''}`, null]
+  ];
+  $('stats').innerHTML = stats.map(([v,k,sm,ok])=>`<div class="stat"><b>${v}</b><span>${k}</span><small>${sm}</small>${ok===null?'':`<span class="badge ${ok?'pass':'fail'}">${ok?'within budget':'over budget'}</span>`}</div>`).join('');
+  // explanation
+  let msg;
+  const idle = st.P - Math.min(st.P, maxPar(sc));
+  if(d.L===1) msg = `<strong>No reuse.</strong> Each block runs once, so storage equals computation.`;
+  else if(st.mode==='seq' && st.P>1) msg = `<strong>RAW hazard.</strong> Loop l must wait for loop l−1, so ${st.P-1} of ${st.P} lanes sit idle every cycle. Extra hardware cannot help a true data dependency.`;
+  else if(st.mode==='seq') msg = `<strong>Resource sharing.</strong> One set of weights, reused over ${d.deff} cycles per token: storage stays at ${d.D}, time grows with L.`;
+  else if(st.P===1) msg = `<strong>Parallel-ready, but one lane.</strong> The dependency is gone, yet with a single lane the loops still run one after another. Add lanes.`;
+  else msg = `<strong>Dependency redesigned.</strong> Loops read the previous token’s states, so up to ${Math.min(st.P,d.L)} loops run at once. Latency drops to ${fmt(lat)} cycles, but executions stay at ${d.deff}: parallelism moves work, it does not remove it.`;
+  $('now').innerHTML = msg;
+  drawDP(d); drawGantt(d, sc); drawDCD(d); drawMix();
+}
+function maxPar(sc){ return Math.max(...sc.lanes.map(r=>r.length)); }
+function fmt(x){ return Number.isInteger(x)? String(x) : x.toFixed(1); }
+
+function drawGantt(d, sc){
+  const w = Math.max(16, Math.min(46, Math.floor(680/Math.max(1,sc.span))));
+  let h='';
+  for(let p=0;p<st.P;p++){
+    h+=`<div class="grow"><span class="ln">Lane ${p+1}</span><div class="cells">`;
+    for(let c=0;c<sc.span;c++){
+      const i=sc.lanes[c][p];
+      if(i===undefined){ h+=`<div class="cell idle" style="width:${w}px" title="idle"></div>`; continue; }
+      const t=sc.T[i]; const lab = t.loop>=0 ? `B${t.blk+1}·${t.loop+1}` : `B${t.blk+1}`;
+      h+=`<div class="cell" style="width:${w}px;background:${TOK[t.tok]}" title="token ${t.tok+1}, block ${t.blk+1}${t.loop>=0?', loop '+(t.loop+1):''}">${w>=34?lab:''}</div>`;
+    }
+    h+='</div></div>';
+  }
+  h+=`<div class="axis">${Array.from({length:sc.span},(_,c)=>`<span style="width:${w}px">${(c+1)%(w<24?5:1)===0||c===0?c+1:''}</span>`).join('')}</div>`;
+  $('gantt').innerHTML=h;
+  $('legend').innerHTML = Array.from({length:st.N},(_,t)=>`<span><i style="background:${TOK[t]}"></i>token ${t+1}</span>`).join('') + `<span><i class="cell idle" style="height:14px"></i>idle lane</span><span>Label B2·3 = block 2, loop 3</span>`;
+}
+
+const MAPS = [
+  ['reuse','Weight sharing','Resource sharing','One ALU reused over several cycles in a multi-cycle datapath: less area, more time.'],
+  ['loops','Loop count L','Cycles per instruction','More loops add execution cycles without adding storage, like a higher CPI on the same hardware.'],
+  ['middle','Middle-stack looping','Partial feedback path','Only part of the datapath loops back, so fewer cycles are spent for the same stored blocks.'],
+  ['raw','Ordinary loop chain','RAW data hazard','Loop l reads loop l−1’s result, so it must stall; spare functional units stay idle.'],
+  ['par','Parallel looping','Dependency redesign','Reading last token’s register (distance-1 dependence) frees the loops to issue together, like software pipelining.'],
+  ['norm','Separate RMSNorm','Level matching','Scale both signals before the adder so neither saturates the sum, like aligning fixed-point inputs.']
+];
+function drawDCD(d){
+  const on = new Set();
+  if(d.L>1) on.add('reuse').add('loops');
+  if(!d.full) on.add('middle');
+  if(d.L>1 && st.mode==='seq') on.add('raw');
+  if(d.L>1 && st.mode==='par') on.add('par').add('norm');
+  $('dcd').innerHTML = MAPS.map(([k,a,b,c])=>`<div class="map ${on.has(k)?'on':''}"><div class="k">${a} ↔ ${b}</div><p>${c}</p></div>`).join('');
+}
+
+function drawMix(){
+  const e=[1,2], h=[2*st.S,1*st.S];
+  const n2=v=>Math.hypot(...v), rms=v=>Math.sqrt((v[0]**2+v[1]**2)/2);
+  const g = st.K ? st.G/100 : 0;
+  const en=e.map(x=>x/rms(e)), hn=h.map(x=>x/rms(h));
+  const raw = st.K ? [e[0]+h[0], e[1]+h[1]] : h;
+  const mix=[g*en[0]+(1-g)*hn[0], g*en[1]+(1-g)*hn[1]];
+  const ce = st.K ? n2(e) : 0, ch = n2(h);
+  const s1 = ce/(ce+ch);
+  const f=v=>'['+v.map(x=>x.toFixed(2)).join(', ')+']';
+  $('vec').innerHTML = `current e = [1, 2] &nbsp; previous h = ${f(h).replace(/\.00/g,'')}<br>plain sum = ${f(raw)}<br>normalized mix = ${f(mix)}`;
+  const bars=(a,lab)=>`<div style="width:${a*100}%;background:var(--t0)">${a>=0.12?'Current '+(a*100).toFixed(1)+'%':''}</div><div style="width:${(1-a)*100}%;background:var(--t2)">${(1-a)>=0.12?'Previous '+((1-a)*100).toFixed(1)+'%':''}</div>`;
+  $('b1').innerHTML = bars(s1); $('b2').innerHTML = bars(g);
+  $('mixnote').textContent = !st.K ? 'Without the current-token embedding, the loop sees only the previous token. In the paper this made shifted PLT worse than no looping, and several runs diverged.'
+    : `Before: current ${(s1*100).toFixed(1)}%, previous ${((1-s1)*100).toFixed(1)}%. After: the mix weight alone sets the balance, whatever the scale.`;
+}
+
+const ro = new ResizeObserver(()=>drawDP(design())); ro.observe($('dp'));
+const h = window.claude?.hot;
+h?.snapshot?.(()=>st);
+const start = data => { if(data && typeof data==='object') Object.assign(st, data); sync(); };
+h?.ready ? h.ready(start) : start(h?.data);
+}
+</script>
+</body>
+</html>
