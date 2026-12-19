@@ -4,7 +4,7 @@ A self-contained learning resource on **"How to Loop Your Transformer: Loop Scal
 
 | | |
 |---|---|
-| 🎬 **Video (15 min)** | [Youtube Link](https://www.youtube.com/watch?v=7FujC6xzQMk/)|
+| 🎬 **Video (15 min)** | [YouTube link](https://www.youtube.com/watch?v=7FujC6xzQMk) |
 | 🕹️ **Interactive lab** | [GitHub Pages version](https://wonder4hth.github.io/loop-your-transformer/) · [Claude Artifact version](https://claude.ai/artifact/6ybZnYSGrGNSDrnNFX56mA) (source: [`docs/index.html`](docs/index.html)) |
 | 📑 **Slides** | [`slides/Loop_complete.pdf`](slides/Loop_complete.pdf) · [`.pptx` with speaker notes](slides/Loop_complete.pptx) |
 | 💻 **Runnable code** | [`code/looped_transformer.py`](code/looped_transformer.py) (NumPy only) |
